@@ -431,20 +431,30 @@ const useGameStore = create<GameStore>((set, get) => {
     },
 
     exchangeShadowForCoins: () => {
-      const { shadowTrain, profile, gamePhase } = get();
+      const { shadowTrain, profile, gamePhase, dispatchResult } = get();
       if (gamePhase !== 'result') return;
       if (getShadowTotalLoad(shadowTrain) <= 0) return;
 
       const coins = calculateShadowCoins(shadowTrain);
+      const repPenalty = dispatchResult?.shadowReputationPenalty || 0;
+      const newRep = Math.max(0, profile.reputation - repPenalty);
+      const newUnlocked = checkUnlockedStations(newRep);
       const newProfile = {
         ...profile,
         coins: profile.coins + coins,
+        reputation: newRep,
+        unlockedStations: newUnlocked,
+        level: Math.floor(newRep / 100) + 1,
       };
       saveProfile(newProfile);
 
       set(state => ({
         profile: newProfile,
         shadowTrain: clearShadowCarriages(state.shadowTrain),
+        dispatchResult: state.dispatchResult ? {
+          ...state.dispatchResult,
+          reputationChange: state.dispatchResult.reputationChange - repPenalty,
+        } : null,
       }));
     },
 

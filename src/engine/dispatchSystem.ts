@@ -63,8 +63,6 @@ export function calculateDispatchResult(
     ? GAME_CONFIG.REPUTATION_PER_SUCCESS
     : GAME_CONFIG.REPUTATION_PER_FAIL;
 
-  reputationChange -= shadowReputationPenalty;
-
   return {
     success,
     matchRate,
