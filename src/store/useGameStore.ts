@@ -8,6 +8,7 @@ import {
   DispatchResult,
   PlayerProfile,
   AllStats,
+  ShadowTrainState,
 } from '@/types';
 import {
   createInitialBoard,
@@ -25,7 +26,7 @@ import {
   checkSwapHasSpecial,
   triggerSpecialCandy,
 } from '@/engine/matchEngine';
-import { loadCandiesToTrain, clearTrain } from '@/engine/loadingSystem';
+import { loadCandiesToTrain, clearTrain, loadShadowCandies, clearShadowCarriages, calculateShadowCoins, calculateSubstationCoins, getShadowTotalLoad } from '@/engine/loadingSystem';
 import { calculateDispatchResult } from '@/engine/dispatchSystem';
 import { generateOrder } from '@/engine/contractSystem';
 import {
@@ -38,7 +39,7 @@ import {
   clearGameState,
   recordDispatchStats,
 } from '@/utils/storage';
-import { INITIAL_TRAIN, GAME_CONFIG, STATIONS } from '@/data/config';
+import { INITIAL_TRAIN, GAME_CONFIG, STATIONS, SHADOW_TRAIN_CONFIG, INITIAL_SHADOW_CARRIAGES } from '@/data/config';
 
 interface GameStore {
   board: (Candy | null)[][];
@@ -56,6 +57,7 @@ interface GameStore {
   profile: PlayerProfile;
   stats: AllStats;
   showStats: boolean;
+  shadowTrain: ShadowTrainState;
 
   selectCandy: (pos: Position) => void;
   processSwap: (pos1: Position, pos2: Position) => void;
@@ -67,6 +69,9 @@ interface GameStore {
   closeResult: () => void;
   changeStation: (stationId: string) => void;
   persist: () => void;
+  activateShadowTrain: () => void;
+  exchangeShadowForCoins: () => void;
+  sendShadowToSubstation: () => void;
 }
 
 const useGameStore = create<GameStore>((set, get) => {
@@ -90,6 +95,11 @@ const useGameStore = create<GameStore>((set, get) => {
     profile: initialProfile,
     stats: initialStats,
     showStats: false,
+    shadowTrain: persisted?.shadowTrain || {
+      active: false,
+      remainingSteps: 0,
+      carriages: JSON.parse(JSON.stringify(INITIAL_SHADOW_CARRIAGES)),
+    },
 
     persist: () => {
       const s = get();
@@ -104,6 +114,7 @@ const useGameStore = create<GameStore>((set, get) => {
         maxCombo: s.maxCombo,
         gamePhase: s.gamePhase,
         dispatchResult: s.dispatchResult,
+        shadowTrain: s.shadowTrain,
       });
     },
 
@@ -242,6 +253,19 @@ const useGameStore = create<GameStore>((set, get) => {
         const candyCounts = countClearedCandies(allMatches);
         const { train: newTrain } = loadCandiesToTrain(get().train, candyCounts);
 
+        const currentShadow = get().shadowTrain;
+        let updatedShadow = loadShadowCandies(currentShadow, candyCounts, get().currentOrder);
+        if (updatedShadow.active) {
+          const stepsUsed = 1;
+          updatedShadow = {
+            ...updatedShadow,
+            remainingSteps: Math.max(0, updatedShadow.remainingSteps - stepsUsed),
+          };
+          if (updatedShadow.remainingSteps <= 0) {
+            updatedShadow = { ...updatedShadow, active: false };
+          }
+        }
+
         const newMaxCombo = Math.max(get().maxCombo, totalCombo);
 
         set(state => ({
@@ -250,6 +274,7 @@ const useGameStore = create<GameStore>((set, get) => {
           combo: totalCombo,
           maxCombo: newMaxCombo,
           isAnimating: false,
+          shadowTrain: updatedShadow,
         }));
 
         get().persist();
@@ -264,11 +289,11 @@ const useGameStore = create<GameStore>((set, get) => {
     },
 
     dispatchTrain: () => {
-      const { train, currentOrder, profile, gamePhase, moves, maxCombo } = get();
+      const { train, currentOrder, profile, gamePhase, moves, maxCombo, shadowTrain } = get();
 
       if (gamePhase !== 'playing' || !currentOrder) return;
 
-      const result = calculateDispatchResult(train, currentOrder);
+      const result = calculateDispatchResult(train, currentOrder, shadowTrain);
 
       let newCoins = profile.coins + result.reward - result.penalty;
       newCoins = Math.max(0, newCoins);
@@ -323,6 +348,7 @@ const useGameStore = create<GameStore>((set, get) => {
         moves: GAME_CONFIG.INITIAL_MOVES,
         combo: 0,
         maxCombo: 0,
+        shadowTrain: clearShadowCarriages(state.shadowTrain),
       }));
 
       get().persist();
@@ -348,6 +374,11 @@ const useGameStore = create<GameStore>((set, get) => {
         dispatchResult: null,
         profile,
         stats: loadStats(),
+        shadowTrain: {
+          active: false,
+          remainingSteps: 0,
+          carriages: JSON.parse(JSON.stringify(INITIAL_SHADOW_CARRIAGES)),
+        },
       });
 
       clearGameState();
@@ -381,6 +412,58 @@ const useGameStore = create<GameStore>((set, get) => {
       }));
 
       get().persist();
+    },
+
+    activateShadowTrain: () => {
+      const { shadowTrain, gamePhase, isAnimating } = get();
+      if (gamePhase !== 'playing' || isAnimating) return;
+      if (shadowTrain.active) return;
+
+      set({
+        shadowTrain: {
+          ...shadowTrain,
+          active: true,
+          remainingSteps: SHADOW_TRAIN_CONFIG.ACTIVATION_STEPS,
+        },
+      });
+
+      get().persist();
+    },
+
+    exchangeShadowForCoins: () => {
+      const { shadowTrain, profile, gamePhase } = get();
+      if (gamePhase !== 'result') return;
+      if (getShadowTotalLoad(shadowTrain) <= 0) return;
+
+      const coins = calculateShadowCoins(shadowTrain);
+      const newProfile = {
+        ...profile,
+        coins: profile.coins + coins,
+      };
+      saveProfile(newProfile);
+
+      set(state => ({
+        profile: newProfile,
+        shadowTrain: clearShadowCarriages(state.shadowTrain),
+      }));
+    },
+
+    sendShadowToSubstation: () => {
+      const { shadowTrain, profile, gamePhase } = get();
+      if (gamePhase !== 'result') return;
+      if (getShadowTotalLoad(shadowTrain) <= 0) return;
+
+      const coins = calculateSubstationCoins(shadowTrain);
+      const newProfile = {
+        ...profile,
+        coins: profile.coins + coins,
+      };
+      saveProfile(newProfile);
+
+      set(state => ({
+        profile: newProfile,
+        shadowTrain: clearShadowCarriages(state.shadowTrain),
+      }));
     },
   };
 });

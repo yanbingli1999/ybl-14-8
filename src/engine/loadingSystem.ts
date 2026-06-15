@@ -1,5 +1,5 @@
-import { Train, Carriage, CandyType } from '@/types';
-import { GAME_CONFIG } from '@/data/config';
+import { Train, Carriage, CandyType, ShadowCarriage, ShadowTrainState, StationOrder } from '@/types';
+import { GAME_CONFIG, SHADOW_TRAIN_CONFIG } from '@/data/config';
 
 export function loadCandiesToTrain(train: Train, candyCounts: Record<CandyType, number>): {
   train: Train;
@@ -69,4 +69,58 @@ export function clearTrain(train: Train): Train {
 export function getCandyLoad(train: Train, candyType: CandyType): number {
   const carriage = train.carriages.find(c => c.candyType === candyType);
   return carriage?.currentLoad || 0;
+}
+
+export function loadShadowCandies(
+  shadowTrain: ShadowTrainState,
+  candyCounts: Record<CandyType, number>,
+  order: StationOrder | null
+): ShadowTrainState {
+  if (!shadowTrain.active) return shadowTrain;
+
+  const orderTypes = new Set(order ? order.items.map(i => i.candyType) : []);
+  const newCarriages = shadowTrain.carriages.map(c => ({ ...c }));
+
+  for (const candyType of Object.keys(candyCounts) as CandyType[]) {
+    if (orderTypes.has(candyType)) continue;
+
+    const count = candyCounts[candyType];
+    const carriage = newCarriages.find(c => c.candyType === candyType);
+    if (carriage) {
+      carriage.currentLoad += count;
+    }
+  }
+
+  return {
+    ...shadowTrain,
+    carriages: newCarriages,
+  };
+}
+
+export function getShadowTotalLoad(shadowTrain: ShadowTrainState): number {
+  return shadowTrain.carriages.reduce((sum, c) => sum + c.currentLoad, 0);
+}
+
+export function clearShadowCarriages(shadowTrain: ShadowTrainState): ShadowTrainState {
+  return {
+    ...shadowTrain,
+    carriages: shadowTrain.carriages.map(c => ({ ...c, currentLoad: 0 })),
+  };
+}
+
+export function calculateShadowCoins(shadowTrain: ShadowTrainState): number {
+  const totalLoad = getShadowTotalLoad(shadowTrain);
+  return totalLoad * SHADOW_TRAIN_CONFIG.COIN_PER_SHADOW_CANDY;
+}
+
+export function calculateSubstationCoins(shadowTrain: ShadowTrainState): number {
+  const totalLoad = getShadowTotalLoad(shadowTrain);
+  return totalLoad * SHADOW_TRAIN_CONFIG.SUBSTATION_COIN_RATE;
+}
+
+export function calculateShadowReputationPenalty(shadowTrain: ShadowTrainState): number {
+  const totalLoad = getShadowTotalLoad(shadowTrain);
+  if (totalLoad <= SHADOW_TRAIN_CONFIG.REPUTATION_PENALTY_THRESHOLD) return 0;
+  const excess = totalLoad - SHADOW_TRAIN_CONFIG.REPUTATION_PENALTY_THRESHOLD;
+  return Math.min(excess * SHADOW_TRAIN_CONFIG.REPUTATION_PENALTY_PER_UNIT, SHADOW_TRAIN_CONFIG.MAX_REPUTATION_PENALTY);
 }

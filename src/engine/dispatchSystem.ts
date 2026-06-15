@@ -1,10 +1,11 @@
-import { Train, StationOrder, DispatchResult, OrderItem, CandyType } from '@/types';
+import { Train, StationOrder, DispatchResult, OrderItem, CandyType, ShadowTrainState } from '@/types';
 import { GAME_CONFIG } from '@/data/config';
-import { getCandyLoad } from './loadingSystem';
+import { getCandyLoad, getShadowTotalLoad, calculateShadowReputationPenalty } from './loadingSystem';
 
 export function calculateDispatchResult(
   train: Train,
-  order: StationOrder
+  order: StationOrder,
+  shadowTrain: ShadowTrainState
 ): DispatchResult {
   const correctItems: OrderItem[] = [];
   const mismatches: OrderItem[] = [];
@@ -51,9 +52,18 @@ export function calculateDispatchResult(
     penalty = Math.min(penalty, order.penalty);
   }
 
-  const reputationChange = success
+  const shadowTotalLoad = getShadowTotalLoad(shadowTrain);
+  const shadowReputationPenalty = calculateShadowReputationPenalty(shadowTrain);
+
+  const shadowItems: OrderItem[] = shadowTrain.carriages
+    .filter(c => c.currentLoad > 0)
+    .map(c => ({ candyType: c.candyType, quantity: c.currentLoad }));
+
+  let reputationChange = success
     ? GAME_CONFIG.REPUTATION_PER_SUCCESS
     : GAME_CONFIG.REPUTATION_PER_FAIL;
+
+  reputationChange -= shadowReputationPenalty;
 
   return {
     success,
@@ -63,6 +73,9 @@ export function calculateDispatchResult(
     mismatches,
     correctItems,
     reputationChange,
+    shadowTotalLoad,
+    shadowReputationPenalty,
+    shadowItems,
   };
 }
 

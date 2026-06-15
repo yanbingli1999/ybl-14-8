@@ -1,4 +1,4 @@
-import { CandyType, Station, Train, BOARD_SIZE } from '@/types';
+import { CandyType, Station, Train, ShadowCarriage, BOARD_SIZE } from '@/types';
 
 export const CANDY_CONFIG: Record<CandyType, { name: string; color: string; points: number; emoji: string }> = {
   strawberry: { name: '草莓糖', color: '#FF6B9D', points: 10, emoji: '🍓' },
@@ -74,3 +74,20 @@ export const GAME_CONFIG = {
   REPUTATION_PER_FAIL: -5,
   LOAD_PER_MATCH: 1,
 };
+
+export const SHADOW_TRAIN_CONFIG = {
+  ACTIVATION_STEPS: 10,
+  COIN_PER_SHADOW_CANDY: 3,
+  SUBSTATION_COIN_RATE: 2,
+  REPUTATION_PENALTY_THRESHOLD: 5,
+  REPUTATION_PENALTY_PER_UNIT: 1,
+  MAX_REPUTATION_PENALTY: 15,
+};
+
+export const INITIAL_SHADOW_CARRIAGES: ShadowCarriage[] = [
+  { id: 'shadow-1', candyType: 'strawberry', currentLoad: 0 },
+  { id: 'shadow-2', candyType: 'lemon', currentLoad: 0 },
+  { id: 'shadow-3', candyType: 'mint', currentLoad: 0 },
+  { id: 'shadow-4', candyType: 'blueberry', currentLoad: 0 },
+  { id: 'shadow-5', candyType: 'grape', currentLoad: 0 },
+];

@@ -40,6 +40,18 @@ export interface Carriage {
   currentLoad: number;
 }
 
+export interface ShadowCarriage {
+  id: string;
+  candyType: CandyType;
+  currentLoad: number;
+}
+
+export interface ShadowTrainState {
+  active: boolean;
+  remainingSteps: number;
+  carriages: ShadowCarriage[];
+}
+
 export interface Train {
   id: string;
   name: string;
@@ -102,6 +114,9 @@ export interface DispatchResult {
   mismatches: OrderItem[];
   correctItems: OrderItem[];
   reputationChange: number;
+  shadowTotalLoad: number;
+  shadowReputationPenalty: number;
+  shadowItems: OrderItem[];
 }
 
 export interface StatsStep {

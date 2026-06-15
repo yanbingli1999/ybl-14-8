@@ -11,8 +11,9 @@ import {
   StationOrder,
   Position,
   DispatchResult,
+  ShadowTrainState,
 } from '@/types';
-import { STATIONS, INITIAL_TRAIN, GAME_CONFIG } from '@/data/config';
+import { STATIONS, INITIAL_TRAIN, GAME_CONFIG, INITIAL_SHADOW_CARRIAGES } from '@/data/config';
 import { createInitialBoard } from '@/engine/matchEngine';
 import { generateOrder } from '@/engine/contractSystem';
 
@@ -34,6 +35,7 @@ export interface PersistedGameState {
   maxCombo: number;
   gamePhase: 'playing' | 'dispatching' | 'result' | 'gameover';
   dispatchResult: DispatchResult | null;
+  shadowTrain: ShadowTrainState;
   timestamp: number;
 }
 
@@ -72,6 +74,11 @@ export function loadGameState(profile: PlayerProfile): PersistedGameState | null
     maxCombo: 0,
     gamePhase: 'playing',
     dispatchResult: null,
+    shadowTrain: {
+      active: false,
+      remainingSteps: 0,
+      carriages: JSON.parse(JSON.stringify(INITIAL_SHADOW_CARRIAGES)),
+    },
     timestamp: Date.now(),
   };
 }

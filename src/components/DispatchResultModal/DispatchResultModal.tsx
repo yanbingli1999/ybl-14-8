@@ -1,19 +1,24 @@
 import useGameStore from '@/store/useGameStore';
-import { CANDY_CONFIG } from '@/data/config';
-import { Coins, Star, CheckCircle, XCircle, TrendingUp, TrendingDown } from 'lucide-react';
+import { CANDY_CONFIG, SHADOW_TRAIN_CONFIG } from '@/data/config';
+import { calculateShadowCoins, calculateSubstationCoins, getShadowTotalLoad } from '@/engine/loadingSystem';
+import { Coins, Star, CheckCircle, XCircle, TrendingUp, TrendingDown, Ghost, Warehouse } from 'lucide-react';
 
 export default function DispatchResultModal() {
-  const { gamePhase, dispatchResult, nextOrder, closeResult, currentOrder } = useGameStore();
+  const { gamePhase, dispatchResult, nextOrder, closeResult, currentOrder, shadowTrain, exchangeShadowForCoins, sendShadowToSubstation } = useGameStore();
 
   if (gamePhase !== 'result' || !dispatchResult || !currentOrder) return null;
 
-  const { success, matchRate, reward, penalty, mismatches, correctItems, reputationChange } =
+  const { success, matchRate, reward, penalty, mismatches, correctItems, reputationChange, shadowTotalLoad, shadowReputationPenalty, shadowItems } =
     dispatchResult;
+
+  const shadowCoins = calculateShadowCoins(shadowTrain);
+  const substationCoins = calculateSubstationCoins(shadowTrain);
+  const hasShadowGoods = getShadowTotalLoad(shadowTrain) > 0;
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
-        className={`rounded-3xl shadow-2xl w-full max-w-md overflow-hidden transform animate-bounce-in
+        className={`rounded-3xl shadow-2xl w-full max-w-md overflow-hidden transform animate-bounce-in max-h-[90vh] overflow-y-auto
           ${success ? 'bg-gradient-to-br from-green-400 to-emerald-600' : 'bg-gradient-to-br from-red-400 to-rose-600'}`}
       >
         <div className="p-6 text-center">
@@ -57,6 +62,15 @@ export default function DispatchResultModal() {
               </div>
             </div>
           </div>
+
+          {shadowReputationPenalty > 0 && (
+            <div className="mb-4 p-3 bg-purple-50 rounded-xl flex items-center gap-2">
+              <Ghost className="w-5 h-5 text-purple-500" />
+              <span className="text-purple-700 text-sm">
+                影子货物不专注扣信誉: -{shadowReputationPenalty}（共{shadowTotalLoad}件影子货物）
+              </span>
+            </div>
+          )}
 
           {penalty > 0 && (
             <div className="mb-4 p-3 bg-red-50 rounded-xl flex items-center gap-2">
@@ -104,6 +118,45 @@ export default function DispatchResultModal() {
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {hasShadowGoods && (
+            <div className="mb-4 pt-3 border-t-2 border-purple-100">
+              <h4 className="text-sm font-semibold text-purple-700 mb-2 flex items-center gap-1">
+                <Ghost className="w-4 h-4 text-purple-500" />
+                影子货物结算
+              </h4>
+              <div className="flex flex-wrap gap-2 mb-3">
+                {shadowItems.map((item, i) => (
+                  <span
+                    key={i}
+                    className="flex items-center gap-1 px-2 py-1 bg-purple-50 text-purple-700 rounded-lg text-sm"
+                  >
+                    {CANDY_CONFIG[item.candyType].emoji}
+                    {item.quantity}个
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={exchangeShadowForCoins}
+                  className="flex-1 py-2 px-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-500 hover:to-amber-600 text-white shadow-md hover:scale-105 active:scale-95 transition-all"
+                >
+                  <Coins className="w-4 h-4" />
+                  换金币 +{shadowCoins}
+                </button>
+                <button
+                  onClick={sendShadowToSubstation}
+                  className="flex-1 py-2 px-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1 bg-gradient-to-r from-blue-400 to-indigo-500 hover:from-blue-500 hover:to-indigo-600 text-white shadow-md hover:scale-105 active:scale-95 transition-all"
+                >
+                  <Warehouse className="w-4 h-4" />
+                  送副站 +{substationCoins}
+                </button>
+              </div>
+              <p className="text-xs text-gray-400 mt-2 text-center">
+                影子货物超过{SHADOW_TRAIN_CONFIG.REPUTATION_PENALTY_THRESHOLD}件时，每件扣{SHADOW_TRAIN_CONFIG.REPUTATION_PENALTY_PER_UNIT}信誉
+              </p>
             </div>
           )}
 
